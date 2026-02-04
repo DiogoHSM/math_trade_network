@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Math Trade Visualizer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="text/javascript" src="https://cdnjs.cloudflare.com/ajax/libs/vis-network/9.1.2/dist/vis-network.min.js"></script>
+    <style>
+        #network-container {
+            width: 100%;
+            height: calc(100vh - 180px);
+            border: 1px solid #e5e7eb;
+            background-color: #f9fafb;
+        }
+        /* Estilização customizada do Tooltip */
+        .vis-tooltip {
+            position: absolute;
+            visibility: hidden;
+            padding: 12px !important;
+            background-color: rgba(31, 41, 55, 0.98) !important;
+            color: white !important;
+            border-radius: 10px !important;
+            font-size: 13px !important;
+            z-index: 100;
+            pointer-events: none;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.4) !important;
+            border: 1px solid #4b5563 !important;
+            line-height: 1.5 !important;
+            font-family: ui-sans-serif, system-ui, -apple-system, sans-serif !important;
+            max-width: 350px;
+        }
+        .tooltip-title { 
+            font-weight: bold; 
+            color: #a5b4fc; 
+            border-bottom: 1px solid #4b5563; 
+            margin-bottom: 8px; 
+            padding-bottom: 6px; 
+            font-size: 14px; 
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        .section-header {
+            font-size: 11px;
+            font-weight: 700;
+            color: #9ca3af;
+            margin-top: 8px;
+            margin-bottom: 4px;
+            text-transform: uppercase;
+        }
+        .trade-item {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 2px 0;
+            border-bottom: 1px solid rgba(75, 85, 99, 0.3);
+        }
+        .trade-item:last-child { border-bottom: none; }
+        .game-name { color: #e5e7eb; flex: 1; }
+        .user-rel { color: #818cf8; font-size: 11px; font-weight: 600; white-space: nowrap; }
+        .no-data { color: #6b7280; font-style: italic; font-size: 12px; }
+        
+        /* Tooltip de Aresta (Linha) */
+        .edge-label { color: #9ca3af; min-width: 45px; font-weight: 500; }
+        .edge-value { color: #e5e7eb; }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-900 font-sans overflow-hidden">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-gray-200 px-6 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-bold text-indigo-700">Math Trade</h1>
+            <p class="text-sm text-gray-500">Visualização de Rede (Interativa)</p>
+        </div>
+        
+        <div class="flex items-center gap-2">
+            <input type="text" id="node-search" placeholder="Buscar participante..." 
+                   class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none w-64">
+            <button id="reset-view" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors">
+                Resetar Vista
+            </button>
+        </div>
+    </header>
+
+    <!-- Stats Bar -->
+    <div class="bg-indigo-50 px-6 py-2 border-b border-indigo-100 flex gap-6 text-sm overflow-x-auto">
+        <div id="stat-nodes"><b>Participantes:</b> 0</div>
+        <div id="stat-edges"><b>Total de Trocas:</b> 0</div>
+        <div id="stat-active"><b>Mais Ativo:</b> --</div>
+    </div>
+
+    <!-- Main Content -->
+    <main class="relative">
+        <div id="network-container"></div>
+        
+        <!-- Legend Overlay -->
+        <div class="absolute bottom-6 left-6 bg-white p-4 rounded-xl shadow-lg border border-gray-200 pointer-events-none z-10 max-w-xs">
+            <h3 class="font-bold text-gray-700 mb-2 border-b pb-1 text-sm">Legenda</h3>
+            <ul class="text-xs space-y-2 text-gray-600">
+                <li class="flex items-center gap-2">
+                    <span class="w-3 h-3 rounded-full bg-indigo-500"></span> 
+                    Participante (Passe o rato para ver a sua lista)
+                </li>
+                <li class="flex items-center gap-2">
+                    <span class="text-lg">➔</span> 
+                    Fluxo do Jogo (Quem deu -> Quem recebeu)
+                </li>
+                <li>Passe o rato nas linhas para ver o jogo específico.</li>
+            </ul>
+        </div>
+    </main>
+
+    <script>
+        // DADOS COMPLETOS
+        const mathTradeData = {
+          "nodes": [{"id": "Adam_Smith"}, {"id": "Airton"}, {"id": "Apoan"}, {"id": "Asturk"}, {"id": "Barathrum"}, {"id": "Beborba"}, {"id": "CaioVictor22"}, {"id": "Chasbrito"}, {"id": "Dancaix"}, {"id": "DanielCG"}, {"id": "Denif"}, {"id": "DiegoCL"}, {"id": "Dubinevics"}, {"id": "EdgarMolas"}, {"id": "Eribos"}, {"id": "Fabiotorres"}, {"id": "FiMaia"}, {"id": "GiaNZ"}, {"id": "Guga123"}, {"id": "JaderMartins"}, {"id": "JefzSuarez"}, {"id": "Jetro"}, {"id": "Kazefiro"}, {"id": "Kuantou"}, {"id": "Lakous"}, {"id": "Lapisud"}, {"id": "Leao55"}, {"id": "Logan_df"}, {"id": "LordBarcBra"}, {"id": "MandsInnecco"}, {"id": "Marcos_Otaviano"}, {"id": "MateusBSCampos"}, {"id": "MattMarques"}, {"id": "MaximusExfortiare"}, {"id": "Morenita08"}, {"id": "MustaBG"}, {"id": "Nayarabio"}, {"id": "PATCH_UFC"}, {"id": "Peveta"}, {"id": "RodrigoLopes"}, {"id": "Rossine"}, {"id": "Sonmurillo"}, {"id": "Tasdan"}, {"id": "Taz2"}, {"id": "Viniciusleao"}, {"id": "Vitor_Rios"}, {"id": "Vmsontak"}, {"id": "Will06"}, {"id": "Zabawabalaba"}, {"id": "alexdamado"}, {"id": "betoritter"}, {"id": "bnoliveira7"}, {"id": "cacothiago"}, {"id": "cassiooo"}, {"id": "cesso"}, {"id": "chevinha"}, {"id": "cirocvieira"}, {"id": "danilopatro"}, {"id": "dudsnb"}, {"id": "fargow"}, {"id": "fernandohog"}, {"id": "fernandovassoler"}, {"id": "flegi4s"}, {"id": "fredgarcez"}, {"id": "gabrielfaria"}, {"id": "gm_bermeo"}, {"id": "gorondil"}, {"id": "gustaslira"}, {"id": "iurie"}, {"id": "jgfcunha"}, {"id": "leadskull"}, {"id": "lucaslals"}, {"id": "mafele"}, {"id": "mandaco"}, {"id": "marciusfabiani"}, {"id": "marcosestevo"}, {"id": "marmar_abc"}, {"id": "mateuslun"}, {"id": "milamosqueira"}, {"id": "nefelibatabass"}, {"id": "nicqueiroz"}, {"id": "nsleonardo"}, {"id": "oktano_"}, {"id": "olavordg"}, {"id": "owlmeister"}, {"id": "priscilanma"}, {"id": "rafaelces"}, {"id": "ricardomgp"}, {"id": "roninb1"}, {"id": "wallaw"}, {"id": "worol"}, {"id": "yraele"}],
+          "edges": [
+            {"from": "Adam_Smith", "to": "Airton", "game": "At the Gates of Loyang", "kind": "gives"},
+            {"from": "Adam_Smith", "to": "danilopatro", "game": "Hallertau", "kind": "gives"},
+            {"from": "Adam_Smith", "to": "JaderMartins", "game": "Imperial Settlers", "kind": "gives"},
+            {"from": "Adam_Smith", "to": "mafele", "game": "Mombasa", "kind": "gives"},
+            {"from": "Adam_Smith", "to": "MateusBSCampos", "game": "Hokusai", "kind": "gives"},
+            {"from": "Adam_Smith", "to": "Viniciusleao", "game": "Outside the Scope of BGG", "kind": "gives"},
+            {"from": "danilopatro", "to": "Adam_Smith", "game": "Dinosaur Island", "kind": "receives"},
+            {"from": "GiaNZ", "to": "Adam_Smith", "game": "The Search for Planet X", "kind": "receives"},
+            {"from": "GiaNZ", "to": "Adam_Smith", "game": "Dominations: Road to Civilization", "kind": "receives"},
+            {"from": "Nayarabio", "to": "Adam_Smith", "game": "Terra Nova", "kind": "receives"},
+            {"from": "fernandovassoler", "to": "Adam_Smith", "game": "Turing Machine", "kind": "receives"},
+            {"from": "fargow", "to": "Adam_Smith", "game": "Spicy", "kind": "receives"},
+            {"from": "Airton", "to": "Lakous", "game": "Mille Fiori", "kind": "gives"},
+            {"from": "Airton", "to": "Tasdan", "game": "Memoir '44", "kind": "gives"},
+            {"from": "Airton", "to": "worol", "game": "Iwari", "kind": "gives"},
+            {"from": "Airton", "to": "worol", "game": "Equinox", "kind": "gives"},
+            {"from": "cassiooo", "to": "Airton", "game": "Rumble Nation", "kind": "receives"},
+            {"from": "fredgarcez", "to": "Airton", "game": "Great Western Trail: Argentina", "kind": "receives"},
+            {"from": "GiaNZ", "to": "Airton", "game": "Welcome to Everdell", "kind": "receives"},
+            {"from": "Adam_Smith", "to": "Airton", "game": "At the Gates of Loyang", "kind": "receives"},
+            {"from": "alexdamado", "to": "cassiooo", "game": "Trick'n Trouble: Fangt Doc Crazy!", "kind": "gives"},
+            {"from": "alexdamado", "to": "chevinha", "game": "Funfair", "kind": "gives"},
+            {"from": "alexdamado", "to": "dudsnb", "game": "Mind MGMT", "kind": "gives"},
+            {"from": "alexdamado", "to": "fargow", "game": "Above and Below", "kind": "gives"},
+            {"from": "alexdamado", "to": "FiMaia", "game": "Kanagawa", "kind": "gives"},
+            {"from": "alexdamado", "to": "marmar_abc", "game": "Covert", "kind": "gives"},
+            {"from": "Logan_df", "to": "alexdamado", "game": "Jórvík", "kind": "receives"},
+            {"from": "Asturk", "to": "alexdamado", "game": "Circadians: First Light", "kind": "receives"},
+            {"from": "MattMarques", "to": "alexdamado", "game": "Shadowrun: Crossfire", "kind": "receives"},
+            {"from": "marcosestevo", "to": "alexdamado", "game": "Fjords", "kind": "receives"},
+            {"from": "mafele", "to": "alexdamado", "game": "Brian Boru", "kind": "receives"},
+            {"from": "EdgarMolas", "to": "alexdamado", "game": "Paperback", "kind": "receives"},
+            {"from": "Apoan", "to": "gustaslira", "game": "Fishing", "kind": "gives"},
+            {"from": "Apoan", "to": "jgfcunha", "game": "Revive", "kind": "gives"},
+            {"from": "MateusBSCampos", "to": "Apoan", "game": "The Crew", "kind": "receives"},
+            {"from": "chevinha", "to": "Apoan", "game": "Unconscious Mind", "kind": "receives"},
+            {"from": "Asturk", "to": "alexdamado", "game": "Circadians: First Light", "kind": "gives"},
+            {"from": "Asturk", "to": "leadskull", "game": "Boss Monster", "kind": "gives"},
+            {"from": "Asturk", "to": "mateuslun", "game": "Blackout: Hong Kong", "kind": "gives"},
+            {"from": "lucaslals", "to": "Asturk", "game": "3 Ring Circus", "kind": "receives"},
+            {"from": "Dancaix", "to": "Asturk", "game": "Star Wars: Jabba's Palace", "kind": "receives"},
+            {"from": "Vitor_Rios", "to": "Asturk", "game": "The Royal Game of Ur", "kind": "receives"},
+            {"from": "Barathrum", "to": "FiMaia", "game": "Pax Pamir: Second Edition", "kind": "gives"},
+            {"from": "mafele", "to": "Barathrum", "game": "Gaia Project", "kind": "receives"},
+            {"from": "Beborba", "to": "Guga123", "game": "3 Ring Circus", "kind": "gives"},
+            {"from": "PATCH_UFC", "to": "Beborba", "game": "Reavers of Midgard", "kind": "receives"},
+            {"from": "betoritter", "to": "cassiooo", "game": "Keyflower", "kind": "gives"},
+            {"from": "betoritter", "to": "GiaNZ", "game": "The Red Cathedral", "kind": "gives"},
+            {"from": "betoritter", "to": "leadskull", "game": "Àiyé", "kind": "gives"},
+            {"from": "betoritter", "to": "Morenita08", "game": "Innovation", "kind": "gives"},
+            {"from": "PATCH_UFC", "to": "betoritter", "game": "Tyrants of the Underdark", "kind": "receives"},
+            {"from": "Dubinevics", "to": "betoritter", "game": "Brazil: Imperial", "kind": "receives"},
+            {"from": "Marcos_Otaviano", "to": "betoritter", "game": "Boss Monster", "kind": "receives"},
+            {"from": "cassiooo", "to": "betoritter", "game": "Seas of Strife", "kind": "receives"},
+            {"from": "bnoliveira7", "to": "cassiooo", "game": "King's Gold", "kind": "gives"},
+            {"from": "bnoliveira7", "to": "Dubinevics", "game": "Sagrada: Passion", "kind": "gives"},
+            {"from": "bnoliveira7", "to": "EdgarMolas", "game": "Galaxy Trucker", "kind": "gives"},
+            {"from": "JefzSuarez", "to": "bnoliveira7", "game": "Oh My Goods!", "kind": "receives"},
+            {"from": "MateusBSCampos", "to": "bnoliveira7", "game": "7 Wonders Duel", "kind": "receives"},
+            {"from": "chevinha", "to": "bnoliveira7", "game": "Project L", "kind": "receives"},
+            {"from": "cacothiago", "to": "MateusBSCampos", "game": "Outside the Scope of BGG", "kind": "gives"},
+            {"from": "Will06", "to": "cacothiago", "game": "Tiny Epic Pirates", "kind": "receives"},
+            {"from": "CaioVictor22", "to": "fargow", "game": "Velonimo", "kind": "gives"},
+            {"from": "CaioVictor22", "to": "JaderMartins", "game": "Ticket to Ride: Europe", "kind": "gives"},
+            {"from": "fargow", "to": "CaioVictor22", "game": "Red7", "kind": "receives"},
+            {"from": "olavordg", "to": "CaioVictor22", "game": "Cascadia", "kind": "receives"},
+            {"from": "cassiooo", "to": "Airton", "game": "Rumble Nation", "kind": "gives"},
+            {"from": "cassiooo", "to": "betoritter", "game": "Seas of Strife", "kind": "gives"},
+            {"from": "cassiooo", "to": "cirocvieira", "game": "Brass: Birmingham", "kind": "gives"},
+            {"from": "cassiooo", "to": "JefzSuarez", "game": "Pacote Allplay", "kind": "gives"},
+            {"from": "cassiooo", "to": "jgfcunha", "game": "Friday", "kind": "gives"},
+            {"from": "cassiooo", "to": "mandaco", "game": "Fotomania e Pompiers", "kind": "gives"},
+            {"from": "cassiooo", "to": "marciusfabiani", "game": "Canasta", "kind": "gives"},
+            {"from": "cassiooo", "to": "milamosqueira", "game": "Sequoia", "kind": "gives"},
+            {"from": "Leao55", "to": "cassiooo", "game": "Flick 'em Up!", "kind": "receives"},
+            {"from": "leadskull", "to": "cassiooo", "game": "Twice as Clever!", "kind": "receives"},
+            {"from": "fredgarcez", "to": "cassiooo", "game": "Voidfall", "kind": "receives"},
+            {"from": "betoritter", "to": "cassiooo", "game": "Keyflower", "kind": "receives"},
+            {"from": "bnoliveira7", "to": "cassiooo", "game": "King's Gold", "kind": "receives"},
+            {"from": "jgfcunha", "to": "cassiooo", "game": "One Deck Dungeon", "kind": "receives"},
+            {"from": "EdgarMolas", "to": "cassiooo", "game": "Marvel Dice Masters", "kind": "receives"},
+            {"from": "alexdamado", "to": "cassiooo", "game": "Trick'n Trouble", "kind": "receives"},
+            {"from": "cesso", "to": "chevinha", "game": "Star Wars: Unlock!", "kind": "gives"},
+            {"from": "cesso", "to": "lucaslals", "game": "Bärenpark", "kind": "gives"},
+            {"from": "cesso", "to": "Peveta", "game": "Great Western Trail", "kind": "gives"},
+            {"from": "DiegoCL", "to": "cesso", "game": "Piña Coladice", "kind": "receives"},
+            {"from": "mafele", "to": "cesso", "game": "The King Is Dead", "kind": "receives"},
+            {"from": "GiaNZ", "to": "cesso", "game": "Meadow", "kind": "receives"},
+            {"from": "Chasbrito", "to": "MustaBG", "game": "Cosmic Encounter", "kind": "gives"},
+            {"from": "Chasbrito", "to": "Peveta", "game": "Décorum", "kind": "gives"},
+            {"from": "Chasbrito", "to": "roninb1", "game": "Orlog", "kind": "gives"},
+            {"from": "Chasbrito", "to": "Tasdan", "game": "Undaunted: Normandy", "kind": "gives"},
+            {"from": "Chasbrito", "to": "Will06", "game": "Coffee Rush", "kind": "gives"},
+            {"from": "gabrielfaria", "to": "Chasbrito", "game": "Last Will", "kind": "receives"},
+            {"from": "dudsnb", "to": "Chasbrito", "game": "Mombasa", "kind": "receives"},
+            {"from": "rafaelces", "to": "Chasbrito", "game": "TIME Stories Revolution", "kind": "receives"},
+            {"from": "milamosqueira", "to": "Chasbrito", "game": "Trolls and Princesses", "kind": "receives"},
+            {"from": "GiaNZ", "to": "Chasbrito", "game": "Lords of Waterdeep", "kind": "receives"},
+            {"from": "chevinha", "to": "Apoan", "game": "Unconscious Mind", "kind": "gives"},
+            {"from": "chevinha", "to": "bnoliveira7", "game": "Project L", "kind": "gives"},
+            {"from": "chevinha", "to": "GiaNZ", "game": "In the Palm of Your Hand", "kind": "gives"},
+            {"from": "chevinha", "to": "GiaNZ", "game": "Kites", "kind": "gives"},
+            {"from": "chevinha", "to": "milamosqueira", "game": "Hippocrates", "kind": "gives"},
+            {"from": "rafaelces", "to": "chevinha", "game": "Ticket to Ride Legacy", "kind": "receives"},
+            {"from": "wallaw", "to": "chevinha", "game": "Robinson Crusoe", "kind": "receives"},
+            {"from": "Dancaix", "to": "chevinha", "game": "Camel Up: Off Season", "kind": "receives"},
+            {"from": "cesso", "to": "chevinha", "game": "Star Wars: Unlock!", "kind": "receives"},
+            {"from": "alexdamado", "to": "chevinha", "game": "Funfair", "kind": "receives"},
+            {"from": "cirocvieira", "to": "FiMaia", "game": "Captain Sonar", "kind": "gives"},
+            {"from": "cirocvieira", "to": "fredgarcez", "game": "Beyond the Horizon", "kind": "gives"},
+            {"from": "cirocvieira", "to": "gorondil", "game": "Brass: Birmingham", "kind": "gives"},
+            {"from": "cirocvieira", "to": "JefzSuarez", "game": "Galileo Galilei", "kind": "gives"},
+            {"from": "cirocvieira", "to": "Jetro", "game": "CATAN", "kind": "gives"},
+            {"from": "cirocvieira", "to": "Jetro", "game": "Viscounts of the West Kingdom", "kind": "gives"},
+            {"from": "cirocvieira", "to": "Kazefiro", "game": "Viticulture", "kind": "gives"},
+            {"from": "cirocvieira", "to": "RodrigoLopes", "game": "Maracaibo", "kind": "gives"},
+            {"from": "Peveta", "to": "cirocvieira", "game": "City of Iron", "kind": "receives"},
+            {"from": "rafaelces", "to": "cirocvieira", "game": "Amalfi: Renaissance", "kind": "receives"},
+            {"from": "cassiooo", "to": "cirocvieira", "game": "Brass: Birmingham", "kind": "receives"},
+            {"from": "jgfcunha", "to": "cirocvieira", "game": "Marvel Champions", "kind": "receives"},
+            {"from": "Kazefiro", "to": "cirocvieira", "game": "A Feast for Odin", "kind": "receives"},
+            {"from": "RodrigoLopes", "to": "cirocvieira", "game": "Oltréé", "kind": "receives"},
+            {"from": "JefzSuarez", "to": "cirocvieira", "game": "Marvel Champions", "kind": "receives"},
+            {"from": "DanielCG", "to": "cirocvieira", "game": "Trajan", "kind": "receives"},
+            {"from": "Dancaix", "to": "Asturk", "game": "Star Wars: Jabba's Palace", "kind": "gives"},
+            {"from": "Dancaix", "to": "chevinha", "game": "Camel Up: Off Season", "kind": "gives"},
+            {"from": "Dancaix", "to": "Guga123", "game": "Splendor: Marvel", "kind": "gives"},
+            {"from": "Dancaix", "to": "Logan_df", "game": "Dixit", "kind": "gives"},
+            {"from": "Dancaix", "to": "mafele", "game": "Dixit: Quest", "kind": "gives"},
+            {"from": "Dancaix", "to": "Rossine", "game": "Cóatl", "kind": "gives"},
+            {"from": "jgfcunha", "to": "Dancaix", "game": "ito", "kind": "receives"},
+            {"from": "MandsInnecco", "to": "Dancaix", "game": "Comic Hunters", "kind": "receives"},
+            {"from": "JaderMartins", "to": "Dancaix", "game": "Marvel United", "kind": "receives"},
+            {"from": "dudsnb", "to": "Dancaix", "game": "Dixit: Anniversary", "kind": "receives"},
+            {"from": "dudsnb", "to": "Dancaix", "game": "Dixit: Daydreams", "kind": "receives"},
+            {"from": "EdgarMolas", "to": "Dancaix", "game": "Concept", "kind": "receives"},
+            {"from": "DanielCG", "to": "cirocvieira", "game": "Trajan", "kind": "gives"},
+            {"from": "PATCH_UFC", "to": "DanielCG", "game": "Brazil: Imperial", "kind": "receives"},
+            {"from": "danilopatro", "to": "Adam_Smith", "game": "Dinosaur Island", "kind": "gives"},
+            {"from": "danilopatro", "to": "mandaco", "game": "Dixit + Revelations", "kind": "gives"},
+            {"from": "JefzSuarez", "to": "danilopatro", "game": "Nexus Ops", "kind": "receives"},
+            {"from": "Adam_Smith", "to": "danilopatro", "game": "Hallertau", "kind": "receives"},
+            {"from": "Denif", "to": "Kazefiro", "game": "Combo: Meeple Heist, etc.", "kind": "gives"},
+            {"from": "Denif", "to": "MustaBG", "game": "Combo: Dixit, etc.", "kind": "gives"},
+            {"from": "Denif", "to": "Taz2", "game": "Lords of Waterdeep", "kind": "gives"},
+            {"from": "leadskull", "to": "Denif", "game": "Great Western Trail: Argentina", "kind": "receives"},
+            {"from": "DiegoCL", "to": "Denif", "game": "Brian Boru", "kind": "receives"},
+            {"from": "FiMaia", "to": "Denif", "game": "Carnegie", "kind": "receives"},
+            {"from": "DiegoCL", "to": "cesso", "game": "Piña Coladice", "kind": "gives"},
+            {"from": "DiegoCL", "to": "Denif", "game": "Brian Boru", "kind": "gives"},
+            {"from": "DiegoCL", "to": "fernandovassoler", "game": "Gaia Project: The Lost Fleet", "kind": "gives"},
+            {"from": "DiegoCL", "to": "mafele", "game": "Mombasa", "kind": "gives"},
+            {"from": "DiegoCL", "to": "nicqueiroz", "game": "Dune: Imperium", "kind": "gives"},
+            {"from": "DiegoCL", "to": "Will06", "game": "Everdell Duo", "kind": "gives"},
+            {"from": "Rossine", "to": "DiegoCL", "game": "San Juan", "kind": "receives"},
+            {"from": "nsleonardo", "to": "DiegoCL", "game": "Watergate", "kind": "receives"},
+            {"from": "oktano_", "to": "DiegoCL", "game": "Game of Thrones", "kind": "receives"},
+            {"from": "fredgarcez", "to": "DiegoCL", "game": "Heat: Heavy Rain", "kind": "receives"},
+            {"from": "Jetro", "to": "DiegoCL", "game": "Oath", "kind": "receives"},
+            {"from": "Guga123", "to": "DiegoCL", "game": "Ascension", "kind": "receives"},
+            {"from": "Dubinevics", "to": "betoritter", "game": "Brazil: Imperial", "kind": "gives"},
+            {"from": "Dubinevics", "to": "Kazefiro", "game": "Dragon Castle", "kind": "gives"},
+            {"from": "Dubinevics", "to": "milamosqueira", "game": "Hamlet", "kind": "gives"},
+            {"from": "MustaBG", "to": "Dubinevics", "game": "Kingsburg", "kind": "receives"},
+            {"from": "bnoliveira7", "to": "Dubinevics", "game": "Sagrada: Passion", "kind": "receives"},
+            {"from": "GiaNZ", "to": "Dubinevics", "game": "Hive Pocket", "kind": "receives"},
+            {"from": "dudsnb", "to": "Chasbrito", "game": "Mombasa", "kind": "gives"},
+            {"from": "dudsnb", "to": "Dancaix", "game": "Dixit: Daydreams", "kind": "gives"},
+            {"from": "dudsnb", "to": "Dancaix", "game": "Dixit: Anniversary", "kind": "gives"},
+            {"from": "dudsnb", "to": "Nayarabio", "game": "Dixit: Origins", "kind": "gives"},
+            {"from": "dudsnb", "to": "nefelibatabass", "game": "Village", "kind": "gives"},
+            {"from": "dudsnb", "to": "Vitor_Rios", "game": "7 Wonders Duel", "kind": "gives"},
+            {"from": "Tasdan", "to": "dudsnb", "game": "Isle of Skye", "kind": "receives"},
+            {"from": "roninb1", "to": "dudsnb", "game": "Whitehall Mystery", "kind": "receives"},
+            {"from": "gabrielfaria", "to": "dudsnb", "game": "Os Desejos do Sultão", "kind": "receives"},
+            {"from": "milamosqueira", "to": "dudsnb", "game": "Santa Maria", "kind": "receives"},
+            {"from": "alexdamado", "to": "dudsnb", "game": "Mind MGMT", "kind": "receives"},
+            {"from": "Logan_df", "to": "dudsnb", "game": "Luna", "kind": "receives"},
+            {"from": "EdgarMolas", "to": "alexdamado", "game": "Paperback", "kind": "gives"},
+            {"from": "EdgarMolas", "to": "cassiooo", "game": "Marvel Dice Masters", "kind": "gives"},
+            {"from": "EdgarMolas", "to": "Dancaix", "game": "Concept", "kind": "gives"},
+            {"from": "EdgarMolas", "to": "FiMaia", "game": "Small World", "kind": "gives"},
+            {"from": "EdgarMolas", "to": "gabrielfaria", "game": "CATAN", "kind": "gives"},
+            {"from": "EdgarMolas", "to": "Peveta", "game": "Tiny Epic Kingdoms", "kind": "gives"},
+            {"from": "EdgarMolas", "to": "wallaw", "game": "Tiny Epic Galaxies", "kind": "gives"},
+            {"from": "fernandovassoler", "to": "EdgarMolas", "game": "Fantasy Realms", "kind": "receives"},
+            {"from": "marciusfabiani", "to": "EdgarMolas", "game": "The Fox in the Forest", "kind": "receives"},
+            {"from": "lucaslals", "to": "EdgarMolas", "game": "Bad Company", "kind": "receives"},
+            {"from": "bnoliveira7", "to": "EdgarMolas", "game": "Galaxy Trucker", "kind": "receives"},
+            {"from": "JefzSuarez", "to": "EdgarMolas", "game": "Flip 7", "kind": "receives"},
+            {"from": "marciusfabiani", "to": "EdgarMolas", "game": "Rebel Princess", "kind": "receives"},
+            {"from": "GiaNZ", "to": "EdgarMolas", "game": "7 Wonders Duel", "kind": "receives"},
+            {"from": "Eribos", "to": "owlmeister", "game": "D&D: Wrath of Ashardalon", "kind": "gives"},
+            {"from": "Jetro", "to": "Eribos", "game": "Arcs", "kind": "receives"},
+            {"from": "Fabiotorres", "to": "fernandovassoler", "game": "Paris", "kind": "gives"},
+            {"from": "Fabiotorres", "to": "fernandovassoler", "game": "Dragon Castle", "kind": "gives"},
+            {"from": "Fabiotorres", "to": "milamosqueira", "game": "Caylus 1303", "kind": "gives"},
+            {"from": "Nayarabio", "to": "Fabiotorres", "game": "Nidavellir", "kind": "receives"},
+            {"from": "worol", "to": "Fabiotorres", "game": "Condottiere", "kind": "receives"},
+            {"from": "gorondil", "to": "Fabiotorres", "game": "Kanagawa", "kind": "receives"},
+            {"from": "fargow", "to": "Adam_Smith", "game": "Spicy", "kind": "gives"},
+            {"from": "fargow", "to": "CaioVictor22", "game": "Red7", "kind": "gives"},
+            {"from": "fargow", "to": "JefzSuarez", "game": "Panda Spin", "kind": "gives"},
+            {"from": "fargow", "to": "JefzSuarez", "game": "Magical Athlete", "kind": "gives"},
+            {"from": "fargow", "to": "olavordg", "game": "SCOUT", "kind": "gives"},
+            {"from": "CaioVictor22", "to": "fargow", "game": "Velonimo", "kind": "receives"},
+            {"from": "marciusfabiani", "to": "fargow", "game": "Deep Sea Adventure", "kind": "receives"},
+            {"from": "mandaco", "to": "fargow", "game": "Blue Lagoon", "kind": "receives"},
+            {"from": "alexdamado", "to": "fargow", "game": "Above and Below", "kind": "receives"},
+            {"from": "marciusfabiani", "to": "fargow", "game": "SCOUT", "kind": "receives"},
+            {"from": "fernandohog", "to": "Guga123", "game": "Starcadia Quest", "kind": "gives"},
+            {"from": "gustaslira", "to": "fernandohog", "game": "Scythe", "kind": "receives"},
+            {"from": "fernandovassoler", "to": "Adam_Smith", "game": "Turing Machine", "kind": "gives"},
+            {"from": "fernandovassoler", "to": "EdgarMolas", "game": "Fantasy Realms", "kind": "gives"},
+            {"from": "fernandovassoler", "to": "lucaslals", "game": "Karuba", "kind": "gives"},
+            {"from": "fernandovassoler", "to": "PATCH_UFC", "game": "Tigris & Euphrates", "kind": "gives"},
+            {"from": "marciusfabiani", "to": "fernandovassoler", "game": "Duel for Middle-earth", "kind": "receives"},
+            {"from": "Fabiotorres", "to": "fernandovassoler", "game": "Paris", "kind": "receives"},
+            {"from": "Fabiotorres", "to": "fernandovassoler", "game": "Dragon Castle", "kind": "receives"},
+            {"from": "DiegoCL", "to": "fernandovassoler", "game": "Gaia Project: The Lost Fleet", "kind": "receives"},
+            {"from": "FiMaia", "to": "Denif", "game": "Carnegie", "kind": "gives"},
+            {"from": "FiMaia", "to": "flegi4s", "game": "MicroMacro: Full House", "kind": "gives"},
+            {"from": "FiMaia", "to": "GiaNZ", "game": "Brian Boru", "kind": "gives"},
+            {"from": "FiMaia", "to": "RodrigoLopes", "game": "BANG! Dice Game", "kind": "gives"},
+            {"from": "FiMaia", "to": "Vmsontak", "game": "Awkward Guests", "kind": "gives"},
+            {"from": "Barathrum", "to": "FiMaia", "game": "Pax Pamir", "kind": "receives"},
+            {"from": "cirocvieira", "to": "FiMaia", "game": "Captain Sonar", "kind": "receives"},
+            {"from": "EdgarMolas", "to": "FiMaia", "game": "Small World", "kind": "receives"},
+            {"from": "alexdamado", "to": "FiMaia", "game": "Kanagawa", "kind": "receives"},
+            {"from": "GiaNZ", "to": "FiMaia", "game": "Mysterium", "kind": "receives"},
+            {"from": "flegi4s", "to": "roninb1", "game": "FUSE", "kind": "gives"},
+            {"from": "flegi4s", "to": "Rossine", "game": "Telestrations", "kind": "gives"},
+            {"from": "FiMaia", "to": "flegi4s", "game": "MicroMacro: Full House", "kind": "receives"},
+            {"from": "mandaco", "to": "flegi4s", "game": "Three Sisters", "kind": "receives"},
+            {"from": "fredgarcez", "to": "Airton", "game": "Great Western Trail: Argentina", "kind": "gives"},
+            {"from": "fredgarcez", "to": "cassiooo", "game": "Voidfall", "kind": "gives"},
+            {"from": "fredgarcez", "to": "DiegoCL", "game": "Heat: Heavy Rain", "kind": "gives"},
+            {"from": "fredgarcez", "to": "iurie", "game": "Santa Maria", "kind": "gives"},
+            {"from": "fredgarcez", "to": "mafele", "game": "Food Chain Magnate", "kind": "gives"},
+            {"from": "milamosqueira", "to": "fredgarcez", "game": "Tribes of the Wind", "kind": "receives"},
+            {"from": "Tasdan", "to": "fredgarcez", "game": "SETI", "kind": "receives"},
+            {"from": "Guga123", "to": "fredgarcez", "game": "Endless Winter", "kind": "receives"},
+            {"from": "leadskull", "to": "fredgarcez", "game": "Village Rails", "kind": "receives"},
+            {"from": "cirocvieira", "to": "fredgarcez", "game": "Beyond the Horizon", "kind": "receives"},
+            {"from": "gabrielfaria", "to": "Chasbrito", "game": "Last Will", "kind": "gives"},
+            {"from": "gabrielfaria", "to": "dudsnb", "game": "Os Desejos do Sultão", "kind": "gives"},
+            {"from": "gabrielfaria", "to": "mafele", "game": "Santa Maria", "kind": "gives"},
+            {"from": "gabrielfaria", "to": "Rossine", "game": "Cóatl", "kind": "gives"},
+            {"from": "EdgarMolas", "to": "gabrielfaria", "game": "CATAN", "kind": "receives"},
+            {"from": "Morenita08", "to": "gabrielfaria", "game": "Glow", "kind": "receives"},
+            {"from": "leadskull", "to": "gabrielfaria", "game": "Salton Sea", "kind": "receives"},
+            {"from": "GiaNZ", "to": "gabrielfaria", "game": "London", "kind": "receives"},
+            {"from": "GiaNZ", "to": "Adam_Smith", "game": "Dominations", "kind": "gives"},
+            {"from": "GiaNZ", "to": "Adam_Smith", "game": "Search for Planet X", "kind": "gives"},
+            {"from": "GiaNZ", "to": "Airton", "game": "Welcome to Everdell", "kind": "gives"},
+            {"from": "GiaNZ", "to": "cesso", "game": "Meadow", "kind": "gives"},
+            {"from": "GiaNZ", "to": "Chasbrito", "game": "Lords of Waterdeep", "kind": "gives"},
+            {"from": "GiaNZ", "to": "Dubinevics", "game": "Hive Pocket", "kind": "gives"},
+            {"from": "GiaNZ", "to": "EdgarMolas", "game": "7 Wonders Duel", "kind": "gives"},
+            {"from": "GiaNZ", "to": "FiMaia", "game": "Mysterium", "kind": "gives"},
+            {"from": "GiaNZ", "to": "gabrielfaria", "game": "London", "kind": "gives"},
+            {"from": "GiaNZ", "to": "wallaw", "game": "The Crusoe Crew", "kind": "gives"},
+            {"from": "betoritter", "to": "GiaNZ", "game": "The Red Cathedral", "kind": "receives"},
+            {"from": "JefzSuarez", "to": "GiaNZ", "game": "Earth", "kind": "receives"},
+            {"from": "chevinha", "to": "GiaNZ", "game": "In the Palm of Your Hand", "kind": "receives"},
+            {"from": "lucaslals", "to": "GiaNZ", "game": "Meadow", "kind": "receives"},
+            {"from": "Taz2", "to": "GiaNZ", "game": "Lords of Waterdeep", "kind": "receives"},
+            {"from": "Peveta", "to": "GiaNZ", "game": "Ilha dos Predadores, etc.", "kind": "receives"},
+            {"from": "JaderMartins", "to": "GiaNZ", "game": "7W Duel + Kingdomino", "kind": "receives"},
+            {"from": "Will06", "to": "GiaNZ", "game": "Mysterium", "kind": "receives"},
+            {"from": "FiMaia", "to": "GiaNZ", "game": "Brian Boru", "kind": "receives"},
+            {"from": "chevinha", "to": "GiaNZ", "game": "Kites", "kind": "receives"},
+            {"from": "gm_bermeo", "to": "Morenita08", "game": "Nightmare Productions", "kind": "gives"},
+            {"from": "gm_bermeo", "to": "rafaelces", "game": "Brew Crafters", "kind": "gives"},
+            {"from": "Logan_df", "to": "gm_bermeo", "game": "Origins", "kind": "receives"},
+            {"from": "worol", "to": "gm_bermeo", "game": "Salty", "kind": "receives"},
+            {"from": "gorondil", "to": "Fabiotorres", "game": "Kanagawa", "kind": "gives"},
+            {"from": "gorondil", "to": "Morenita08", "game": "Brazil: Imperial", "kind": "gives"},
+            {"from": "gorondil", "to": "PATCH_UFC", "game": "Tainted Grail", "kind": "gives"},
+            {"from": "mafele", "to": "gorondil", "game": "La Granja", "kind": "receives"},
+            {"from": "Taz2", "to": "gorondil", "game": "Mistborn", "kind": "receives"},
+            {"from": "cirocvieira", "to": "gorondil", "game": "Brass: Birmingham", "kind": "receives"},
+            {"from": "Guga123", "to": "DiegoCL", "game": "Ascension", "kind": "gives"},
+            {"from": "Guga123", "to": "fredgarcez", "game": "Endless Winter", "kind": "gives"},
+            {"from": "Guga123", "to": "Jetro", "game": "Trajan", "kind": "gives"},
+            {"from": "Guga123", "to": "RodrigoLopes", "game": "Maracaibo", "kind": "gives"},
+            {"from": "Guga123", "to": "Vmsontak", "game": "Tiny Epic Dungeons", "kind": "gives"},
+            {"from": "Sonmurillo", "to": "Guga123", "game": "Video Game Champion", "kind": "receives"},
+            {"from": "Beborba", "to": "Guga123", "game": "3 Ring Circus", "kind": "receives"},
+            {"from": "Dancaix", "to": "Guga123", "game": "Splendor: Marvel", "kind": "receives"},
+            {"from": "roninb1", "to": "Guga123", "game": "Red Rising", "kind": "receives"},
+            {"from": "fernandohog", "to": "Guga123", "game": "Starcadia Quest", "kind": "receives"},
+            {"from": "gustaslira", "to": "fernandohog", "game": "Scythe", "kind": "gives"},
+            {"from": "Apoan", "to": "gustaslira", "game": "Fishing", "kind": "receives"},
+            {"from": "iurie", "to": "lucaslals", "game": "Arcs", "kind": "gives"},
+            {"from": "iurie", "to": "Sonmurillo", "game": "Hello Kitty", "kind": "gives"},
+            {"from": "iurie", "to": "Taz2", "game": "Mad King Ludwig", "kind": "gives"},
+            {"from": "Jetro", "to": "iurie", "game": "Cangaceiros", "kind": "receives"},
+            {"from": "fredgarcez", "to": "iurie", "game": "Santa Maria", "kind": "receives"},
+            {"from": "mateuslun", "to": "iurie", "game": "Munchkin 5 e 8", "kind": "receives"},
+            {"from": "JaderMartins", "to": "Dancaix", "game": "Marvel United", "kind": "gives"},
+            {"from": "JaderMartins", "to": "GiaNZ", "game": "7W Duel + Kingdomino", "kind": "gives"},
+            {"from": "Adam_Smith", "to": "JaderMartins", "game": "Imperial Settlers", "kind": "receives"},
+            {"from": "CaioVictor22", "to": "JaderMartins", "game": "Ticket to Ride: Europe", "kind": "receives"},
+            {"from": "JefzSuarez", "to": "bnoliveira7", "game": "Oh My Goods!", "kind": "gives"},
+            {"from": "JefzSuarez", "to": "cirocvieira", "game": "Marvel Champions", "kind": "gives"},
+            {"from": "JefzSuarez", "to": "danilopatro", "game": "Nexus Ops", "kind": "gives"},
+            {"from": "JefzSuarez", "to": "EdgarMolas", "game": "Flip 7", "kind": "gives"},
+            {"from": "JefzSuarez", "to": "GiaNZ", "game": "Earth", "kind": "gives"},
+            {"from": "JefzSuarez", "to": "leadskull", "game": "Civilization", "kind": "gives"},
+            {"from": "JefzSuarez", "to": "marciusfabiani", "game": "Memoir '44", "kind": "gives"},
+            {"from": "JefzSuarez", "to": "marcosestevo", "game": "Dice Miner", "kind": "gives"},
+            {"from": "JefzSuarez", "to": "roninb1", "game": "Android: Infiltration", "kind": "gives"},
+            {"from": "Taz2", "to": "JefzSuarez", "game": "SF Deck-Building Game", "kind": "receives"},
+            {"from": "cirocvieira", "to": "JefzSuarez", "game": "Galileo Galilei", "kind": "receives"},
+            {"from": "cassiooo", "to": "JefzSuarez", "game": "Pacote Allplay", "kind": "receives"},
+            {"from": "fargow", "to": "JefzSuarez", "game": "Panda Spin", "kind": "receives"},
+            {"from": "fargow", "to": "JefzSuarez", "game": "Magical Athlete", "kind": "receives"},
+            {"from": "mandaco", "to": "JefzSuarez", "game": "Hibachi: Fired Up!", "kind": "receives"},
+            {"from": "Jetro", "to": "JefzSuarez", "game": "Arcs: Blighted Reach", "kind": "receives"},
+            {"from": "leadskull", "to": "JefzSuarez", "game": "Moon", "kind": "receives"},
+            {"from": "MaximusExfortiare", "to": "JefzSuarez", "game": "Land vs Sea", "kind": "receives"},
+            {"from": "Jetro", "to": "DiegoCL", "game": "Oath", "kind": "gives"},
+            {"from": "Jetro", "to": "Eribos", "game": "Arcs", "kind": "gives"},
+            {"from": "Jetro", "to": "iurie", "game": "Cangaceiros", "kind": "gives"},
+            {"from": "Jetro", "to": "JefzSuarez", "game": "Arcs: Blighted Reach", "kind": "gives"},
+            {"from": "Jetro", "to": "Kazefiro", "game": "Black Rose Wars: Duel", "kind": "gives"},
+            {"from": "Jetro", "to": "mafele", "game": "Zombicide", "kind": "gives"},
+            {"from": "Jetro", "to": "marciusfabiani", "game": "LotR: Fellowship", "kind": "gives"},
+            {"from": "Jetro", "to": "Nayarabio", "game": "Gloomhaven: Buttons & Bugs", "kind": "gives"},
+            {"from": "olavordg", "to": "Jetro", "game": "Frostpunk", "kind": "receives"},
+            {"from": "Guga123", "to": "Jetro", "game": "Trajan", "kind": "receives"},
+            {"from": "cirocvieira", "to": "Jetro", "game": "CATAN", "kind": "receives"},
+            {"from": "Tasdan", "to": "Jetro", "game": "TROYES + Expansão", "kind": "receives"},
+            {"from": "milamosqueira", "to": "Jetro", "game": "Istanbul", "kind": "receives"},
+            {"from": "cirocvieira", "to": "Jetro", "game": "Viscounts of the West Kingdom", "kind": "receives"},
+            {"from": "MateusBSCampos", "to": "Jetro", "game": "For Sale", "kind": "receives"},
+            {"from": "worol", "to": "Jetro", "game": "Cat Blues", "kind": "receives"},
+            {"from": "jgfcunha", "to": "cassiooo", "game": "One Deck Dungeon", "kind": "gives"},
+            {"from": "jgfcunha", "to": "cirocvieira", "game": "Marvel Champions", "kind": "gives"},
+            {"from": "jgfcunha", "to": "Dancaix", "game": "ito", "kind": "gives"},
+            {"from": "cassiooo", "to": "jgfcunha", "game": "Friday", "kind": "receives"},
+            {"from": "Apoan", "to": "jgfcunha", "game": "Revive", "kind": "receives"},
+            {"from": "marcosestevo", "to": "jgfcunha", "game": "Freaky Frogs", "kind": "receives"},
+            {"from": "Kazefiro", "to": "cirocvieira", "game": "A Feast for Odin", "kind": "gives"},
+            {"from": "Kazefiro", "to": "leadskull", "game": "Dominations", "kind": "gives"},
+            {"from": "Kazefiro", "to": "Tasdan", "game": "Tiny Epic Quest", "kind": "gives"},
+            {"from": "Kazefiro", "to": "Taz2", "game": "Roll Player", "kind": "gives"},
+            {"from": "cirocvieira", "to": "Kazefiro", "game": "Viticulture", "kind": "receives"},
+            {"from": "Denif", "to": "Kazefiro", "game": "Combo: Meeple Heist, etc.", "kind": "receives"},
+            {"from": "Jetro", "to": "Kazefiro", "game": "Black Rose Wars: Duel", "kind": "receives"},
+            {"from": "Dubinevics", "to": "Kazefiro", "game": "Dragon Castle", "kind": "receives"},
+            {"from": "Kuantou", "to": "milamosqueira", "game": "Corrosion", "kind": "gives"},
+            {"from": "Kuantou", "to": "PATCH_UFC", "game": "Kemet", "kind": "gives"},
+            {"from": "mafele", "to": "Kuantou", "game": "Hues and Cues", "kind": "receives"},
+            {"from": "Vmsontak", "to": "Kuantou", "game": "Nucleum", "kind": "receives"},
+            {"from": "Lakous", "to": "mandaco", "game": "Mirianth Wars", "kind": "gives"},
+            {"from": "Lakous", "to": "milamosqueira", "game": "Tikal", "kind": "gives"},
+            {"from": "rafaelces", "to": "Lakous", "game": "Dune: House Secrets", "kind": "receives"},
+            {"from": "Airton", "to": "Lakous", "game": "Mille Fiori", "kind": "receives"},
+            {"from": "Lapisud", "to": "MaximusExfortiare", "game": "MOM: Sanctum of Twilight", "kind": "gives"},
+            {"from": "Zabawabalaba", "to": "Lapisud", "game": "CULTivate", "kind": "receives"},
+            {"from": "leadskull", "to": "cassiooo", "game": "Twice as Clever!", "kind": "gives"},
+            {"from": "leadskull", "to": "Denif", "game": "Great Western Trail: Argentina", "kind": "gives"},
+            {"from": "leadskull", "to": "fredgarcez", "game": "Village Rails", "kind": "gives"},
+            {"from": "leadskull", "to": "gabrielfaria", "game": "Salton Sea", "kind": "gives"},
+            {"from": "leadskull", "to": "JefzSuarez", "game": "Moon", "kind": "gives"},
+            {"from": "leadskull", "to": "Vitor_Rios", "game": "7 Wonders Duel", "kind": "gives"},
+            {"from": "wallaw", "to": "leadskull", "game": "Cosechas", "kind": "receives"},
+            {"from": "betoritter", "to": "leadskull", "game": "Àiyé", "kind": "receives"},
+            {"from": "RodrigoLopes", "to": "leadskull", "game": "For Sale", "kind": "receives"},
+            {"from": "Kazefiro", "to": "leadskull", "game": "Dominations", "kind": "receives"},
+            {"from": "JefzSuarez", "to": "leadskull", "game": "Civilization", "kind": "receives"},
+            {"from": "Asturk", "to": "leadskull", "game": "Boss Monster", "kind": "receives"},
+            {"from": "Leao55", "to": "cassiooo", "game": "Flick 'em Up!", "kind": "gives"},
+            {"from": "Viniciusleao", "to": "Leao55", "game": "River Dragons", "kind": "receives"},
+            {"from": "Logan_df", "to": "alexdamado", "game": "Jórvík", "kind": "gives"},
+            {"from": "Logan_df", "to": "dudsnb", "game": "Luna", "kind": "gives"},
+            {"from": "Logan_df", "to": "gm_bermeo", "game": "Origins", "kind": "gives"},
+            {"from": "Logan_df", "to": "oktano_", "game": "Azul", "kind": "gives"},
+            {"from": "Dancaix", "to": "Logan_df", "game": "Dixit", "kind": "receives"},
+            {"from": "Vmsontak", "to": "Logan_df", "game": "Founders of Gloomhaven", "kind": "receives"},
+            {"from": "MustaBG", "to": "Logan_df", "game": "Metro", "kind": "receives"},
+            {"from": "Sonmurillo", "to": "Logan_df", "game": "The Resistance", "kind": "receives"},
+            {"from": "LordBarcBra", "to": "olavordg", "game": "Clank!: Catacombs", "kind": "gives"},
+            {"from": "Will06", "to": "LordBarcBra", "game": "Marvel Zombies", "kind": "receives"},
+            {"from": "lucaslals", "to": "Asturk", "game": "3 Ring Circus", "kind": "gives"},
+            {"from": "lucaslals", "to": "EdgarMolas", "game": "Bad Company", "kind": "gives"},
+            {"from": "lucaslals", "to": "GiaNZ", "game": "Meadow", "kind": "gives"},
+            {"from": "cesso", "to": "lucaslals", "game": "Bärenpark", "kind": "receives"},
+            {"from": "fernandovassoler", "to": "lucaslals", "game": "Karuba", "kind": "receives"},
+            {"from": "iurie", "to": "lucaslals", "game": "Arcs", "kind": "receives"},
+            {"from": "mafele", "to": "alexdamado", "game": "Brian Boru", "kind": "gives"},
+            {"from": "mafele", "to": "Barathrum", "game": "Gaia Project", "kind": "gives"},
+            {"from": "mafele", "to": "cesso", "game": "The King Is Dead", "kind": "gives"},
+            {"from": "mafele", "to": "gorondil", "game": "La Granja", "kind": "gives"},
+            {"from": "mafele", "to": "Kuantou", "game": "Hues and Cues", "kind": "gives"},
+            {"from": "mafele", "to": "milamosqueira", "game": "Hokusai", "kind": "gives"},
+            {"from": "mafele", "to": "priscilanma", "game": "Kingdomino", "kind": "gives"},
+            {"from": "mafele", "to": "RodrigoLopes", "game": "BANG!", "kind": "gives"},
+            {"from": "mafele", "to": "RodrigoLopes", "game": "Codenames: Pictures", "kind": "gives"},
+            {"from": "mafele", "to": "Sonmurillo", "game": "Potion Explosion", "kind": "gives"},
+            {"from": "mafele", "to": "worol", "game": "Ticket to Ride", "kind": "gives"},
+            {"from": "mafele", "to": "worol", "game": "Coup: Deluxe Edition", "kind": "gives"},
+            {"from": "milamosqueira", "to": "mafele", "game": "Prehistory", "kind": "receives"},
+            {"from": "fredgarcez", "to": "mafele", "game": "Food Chain Magnate", "kind": "receives"},
+            {"from": "Adam_Smith", "to": "mafele", "game": "Mombasa", "kind": "receives"},
+            {"from": "milamosqueira", "to": "mafele", "game": "Kanban", "kind": "receives"},
+            {"from": "Jetro", "to": "mafele", "game": "Zombicide", "kind": "receives"},
+            {"from": "milamosqueira", "to": "mafele", "game": "Ishtar", "kind": "receives"},
+            {"from": "Rossine", "to": "mafele", "game": "Ex Libris", "kind": "receives"},
+            {"from": "gabrielfaria", "to": "mafele", "game": "Santa Maria", "kind": "receives"},
+            {"from": "DiegoCL", "to": "mafele", "game": "Mombasa", "kind": "receives"},
+            {"from": "nicqueiroz", "to": "mafele", "game": "Terra Mystica", "kind": "receives"},
+            {"from": "MaximusExfortiare", "to": "mafele", "game": "Abyss", "kind": "receives"},
+            {"from": "Dancaix", "to": "mafele", "game": "Dixit: Quest", "kind": "receives"},
+            {"from": "mandaco", "to": "fargow", "game": "Blue Lagoon", "kind": "gives"},
+            {"from": "mandaco", "to": "flegi4s", "game": "Three Sisters", "kind": "gives"},
+            {"from": "mandaco", "to": "JefzSuarez", "game": "Hibachi: Fired Up!", "kind": "gives"},
+            {"from": "mandaco", "to": "Marcos_Otaviano", "game": "SixStix", "kind": "gives"},
+            {"from": "mandaco", "to": "worol", "game": "Lazy Bellboys", "kind": "gives"},
+            {"from": "worol", "to": "mandaco", "game": "Stock hold'em", "kind": "receives"},
+            {"from": "danilopatro", "to": "mandaco", "game": "Dixit + Revelations", "kind": "receives"},
+            {"from": "Will06", "to": "mandaco", "game": "Survive The Island", "kind": "receives"},
+            {"from": "Lakous", "to": "mandaco", "game": "Mirianth Wars", "kind": "receives"},
+            {"from": "cassiooo", "to": "mandaco", "game": "Fotomania e Pompiers", "kind": "receives"},
+            {"from": "MandsInnecco", "to": "Dancaix", "game": "Comic Hunters", "kind": "gives"},
+            {"from": "roninb1", "to": "MandsInnecco", "game": "I Heart Manatees", "kind": "receives"},
+            {"from": "marciusfabiani", "to": "EdgarMolas", "game": "The Fox in the Forest", "kind": "gives"},
+            {"from": "marciusfabiani", "to": "EdgarMolas", "game": "Rebel Princess", "kind": "gives"},
+            {"from": "marciusfabiani", "to": "fargow", "game": "SCOUT", "kind": "gives"},
+            {"from": "marciusfabiani", "to": "fargow", "game": "Deep Sea Adventure", "kind": "gives"},
+            {"from": "marciusfabiani", "to": "fernandovassoler", "game": "Duel for Middle-earth", "kind": "gives"},
+            {"from": "marciusfabiani", "to": "nefelibatabass", "game": "Arcs", "kind": "gives"},
+            {"from": "cassiooo", "to": "marciusfabiani", "game": "Canasta", "kind": "receives"},
+            {"from": "worol", "to": "marciusfabiani", "game": "Joguinhos de trem", "kind": "receives"},
+            {"from": "nicqueiroz", "to": "marciusfabiani", "game": "Rummikub", "kind": "receives"},
+            {"from": "worol", "to": "marciusfabiani", "game": "Aurum", "kind": "receives"},
+            {"from": "Jetro", "to": "marciusfabiani", "game": "LotR: Fellowship", "kind": "receives"},
+            {"from": "JefzSuarez", "to": "marciusfabiani", "game": "Memoir '44", "kind": "receives"},
+            {"from": "Marcos_Otaviano", "to": "betoritter", "game": "Boss Monster", "kind": "gives"},
+            {"from": "mandaco", "to": "Marcos_Otaviano", "game": "SixStix", "kind": "receives"},
+            {"from": "marcosestevo", "to": "alexdamado", "game": "Fjords", "kind": "gives"},
+            {"from": "marcosestevo", "to": "jgfcunha", "game": "Freaky Frogs", "kind": "gives"},
+            {"from": "JefzSuarez", "to": "marcosestevo", "game": "Dice Miner", "kind": "receives"},
+            {"from": "roninb1", "to": "marcosestevo", "game": "Perry Rhodan", "kind": "receives"},
+            {"from": "marmar_abc", "to": "rafaelces", "game": "This is Mine!", "kind": "gives"},
+            {"from": "marmar_abc", "to": "Taz2", "game": "Star Wars: Outer Rim", "kind": "gives"},
+            {"from": "marmar_abc", "to": "Vmsontak", "game": "When I Dream", "kind": "gives"},
+            {"from": "worol", "to": "marmar_abc", "game": "Malabares", "kind": "receives"},
+            {"from": "alexdamado", "to": "marmar_abc", "game": "Covert", "kind": "receives"},
+            {"from": "Rossine", "to": "marmar_abc", "game": "Ra", "kind": "receives"},
+            {"from": "MateusBSCampos", "to": "Apoan", "game": "The Crew", "kind": "gives"},
+            {"from": "MateusBSCampos", "to": "bnoliveira7", "game": "7 Wonders Duel", "kind": "gives"},
+            {"from": "MateusBSCampos", "to": "Jetro", "game": "For Sale", "kind": "gives"},
+            {"from": "MateusBSCampos", "to": "ricardomgp", "game": "Unlock!: Game Adventures", "kind": "gives"},
+            {"from": "Morenita08", "to": "MateusBSCampos", "game": "Decrypto", "kind": "receives"},
+            {"from": "cacothiago", "to": "MateusBSCampos", "game": "Outside the Scope of BGG", "kind": "receives"},
+            {"from": "Adam_Smith", "to": "MateusBSCampos", "game": "Hokusai", "kind": "receives"},
+            {"from": "Peveta", "to": "MateusBSCampos", "game": "Fort", "kind": "receives"},
+            {"from": "mateuslun", "to": "iurie", "game": "Munchkin 5 e 8", "kind": "gives"},
+            {"from": "Asturk", "to": "mateuslun", "game": "Blackout: Hong Kong", "kind": "receives"},
+            {"from": "MattMarques", "to": "alexdamado", "game": "Shadowrun: Crossfire", "kind": "gives"},
+            {"from": "MattMarques", "to": "wallaw", "game": "Santorini", "kind": "gives"},
+            {"from": "Tasdan", "to": "MattMarques", "game": "Agricola", "kind": "receives"},
+            {"from": "MustaBG", "to": "MattMarques", "game": "Agricola", "kind": "receives"},
+            {"from": "MaximusExfortiare", "to": "JefzSuarez", "game": "Land vs Sea", "kind": "gives"},
+            {"from": "MaximusExfortiare", "to": "mafele", "game": "Abyss", "kind": "gives"},
+            {"from": "MaximusExfortiare", "to": "Viniciusleao", "game": "Fury of Dracula", "kind": "gives"},
+            {"from": "MaximusExfortiare", "to": "wallaw", "game": "Power Grid: Card Game", "kind": "gives"},
+            {"from": "Vitor_Rios", "to": "MaximusExfortiare", "game": "Telma", "kind": "receives"},
+            {"from": "ricardomgp", "to": "MaximusExfortiare", "game": "Study in Emerald", "kind": "receives"},
+            {"from": "Lapisud", "to": "MaximusExfortiare", "game": "MOM: Sanctum of Twilight", "kind": "receives"},
+            {"from": "milamosqueira", "to": "MaximusExfortiare", "game": "Forbidden Island", "kind": "receives"},
+            {"from": "milamosqueira", "to": "Chasbrito", "game": "Trolls and Princesses", "kind": "gives"},
+            {"from": "milamosqueira", "to": "dudsnb", "game": "Santa Maria", "kind": "gives"},
+            {"from": "milamosqueira", "to": "fredgarcez", "game": "Tribes of the Wind", "kind": "gives"},
+            {"from": "milamosqueira", "to": "Jetro", "game": "Istanbul", "kind": "gives"},
+            {"from": "milamosqueira", "to": "mafele", "game": "Ishtar", "kind": "gives"},
+            {"from": "milamosqueira", "to": "mafele", "game": "Prehistory", "kind": "gives"},
+            {"from": "milamosqueira", "to": "mafele", "game": "Kanban", "kind": "gives"},
+            {"from": "milamosqueira", "to": "MaximusExfortiare", "game": "Forbidden Island", "kind": "gives"},
+            {"from": "milamosqueira", "to": "nsleonardo", "game": "Mexica", "kind": "gives"},
+            {"from": "Fabiotorres", "to": "milamosqueira", "game": "Caylus 1303", "kind": "receives"},
+            {"from": "Sonmurillo", "to": "milamosqueira", "game": "Tutan Tumba", "kind": "receives"},
+            {"from": "Dubinevics", "to": "milamosqueira", "game": "Hamlet", "kind": "receives"},
+            {"from": "chevinha", "to": "milamosqueira", "game": "Hippocrates", "kind": "receives"},
+            {"from": "cassiooo", "to": "milamosqueira", "game": "Sequoia", "kind": "receives"},
+            {"from": "Kuantou", "to": "milamosqueira", "game": "Corrosion", "kind": "receives"},
+            {"from": "RodrigoLopes", "to": "milamosqueira", "game": "It's a Wonderful World", "kind": "receives"},
+            {"from": "mafele", "to": "milamosqueira", "game": "Hokusai", "kind": "receives"},
+            {"from": "Lakous", "to": "milamosqueira", "game": "Tikal", "kind": "receives"},
+            {"from": "Morenita08", "to": "gabrielfaria", "game": "Glow", "kind": "gives"},
+            {"from": "Morenita08", "to": "MateusBSCampos", "game": "Decrypto", "kind": "gives"},
+            {"from": "Morenita08", "to": "Taz2", "game": "Mysterium", "kind": "gives"},
+            {"from": "gm_bermeo", "to": "Morenita08", "game": "Nightmare Productions", "kind": "receives"},
+            {"from": "betoritter", "to": "Morenita08", "game": "Innovation", "kind": "receives"},
+            {"from": "gorondil", "to": "Morenita08", "game": "Brazil: Imperial", "kind": "receives"},
+            {"from": "MustaBG", "to": "Dubinevics", "game": "Kingsburg", "kind": "gives"},
+            {"from": "MustaBG", "to": "Logan_df", "game": "Metro", "kind": "gives"},
+            {"from": "MustaBG", "to": "MattMarques", "game": "Agricola", "kind": "gives"},
+            {"from": "MustaBG", "to": "rafaelces", "game": "Belfort", "kind": "gives"},
+            {"from": "Denif", "to": "MustaBG", "game": "Combo: Dixit, etc.", "kind": "receives"},
+            {"from": "Sonmurillo", "to": "MustaBG", "game": "Rallyman: GT", "kind": "receives"},
+            {"from": "Chasbrito", "to": "MustaBG", "game": "Cosmic Encounter", "kind": "receives"},
+            {"from": "Peveta", "to": "MustaBG", "game": "Roll Camera!", "kind": "receives"},
+            {"from": "Nayarabio", "to": "Adam_Smith", "game": "Terra Nova", "kind": "gives"},
+            {"from": "Nayarabio", "to": "Fabiotorres", "game": "Nidavellir", "kind": "gives"},
+            {"from": "Jetro", "to": "Nayarabio", "game": "Gloomhaven: Buttons & Bugs", "kind": "receives"},
+            {"from": "dudsnb", "to": "Nayarabio", "game": "Dixit: Origins", "kind": "receives"},
+            {"from": "nefelibatabass", "to": "Tasdan", "game": "Mare Nostrum: Empires", "kind": "gives"},
+            {"from": "nefelibatabass", "to": "yraele", "game": "Calamandara", "kind": "gives"},
+            {"from": "marciusfabiani", "to": "nefelibatabass", "game": "Arcs", "kind": "receives"},
+            {"from": "dudsnb", "to": "nefelibatabass", "game": "Village", "kind": "receives"},
+            {"from": "nicqueiroz", "to": "mafele", "game": "Terra Mystica", "kind": "gives"},
+            {"from": "nicqueiroz", "to": "marciusfabiani", "game": "Rummikub", "kind": "gives"},
+            {"from": "DiegoCL", "to": "nicqueiroz", "game": "Dune: Imperium", "kind": "receives"},
+            {"from": "wallaw", "to": "nicqueiroz", "game": "Animal Upon Animal", "kind": "receives"},
+            {"from": "nsleonardo", "to": "DiegoCL", "game": "Watergate", "kind": "gives"},
+            {"from": "milamosqueira", "to": "nsleonardo", "game": "Mexica", "kind": "receives"},
+            {"from": "oktano_", "to": "DiegoCL", "game": "Game of Thrones", "kind": "gives"},
+            {"from": "Logan_df", "to": "oktano_", "game": "Azul", "kind": "receives"},
+            {"from": "olavordg", "to": "CaioVictor22", "game": "Cascadia", "kind": "gives"},
+            {"from": "olavordg", "to": "Jetro", "game": "Frostpunk", "kind": "gives"},
+            {"from": "fargow", "to": "olavordg", "game": "SCOUT", "kind": "receives"},
+            {"from": "LordBarcBra", "to": "olavordg", "game": "Clank!: Catacombs", "kind": "receives"},
+            {"from": "owlmeister", "to": "rafaelces", "game": "1830", "kind": "gives"},
+            {"from": "Eribos", "to": "owlmeister", "game": "D&D: Wrath of Ashardalon", "kind": "receives"},
+            {"from": "PATCH_UFC", "to": "Beborba", "game": "Reavers of Midgard", "kind": "gives"},
+            {"from": "PATCH_UFC", "to": "betoritter", "game": "Tyrants of the Underdark", "kind": "gives"},
+            {"from": "PATCH_UFC", "to": "DanielCG", "game": "Brazil: Imperial", "kind": "gives"},
+            {"from": "fernandovassoler", "to": "PATCH_UFC", "game": "Tigris & Euphrates", "kind": "receives"},
+            {"from": "gorondil", "to": "PATCH_UFC", "game": "Tainted Grail", "kind": "receives"},
+            {"from": "Kuantou", "to": "PATCH_UFC", "game": "Kemet", "kind": "receives"},
+            {"from": "Peveta", "to": "cirocvieira", "game": "City of Iron", "kind": "gives"},
+            {"from": "Peveta", "to": "GiaNZ", "game": "Ilha dos Predadores, etc.", "kind": "gives"},
+            {"from": "Peveta", "to": "MateusBSCampos", "game": "Fort", "kind": "gives"},
+            {"from": "Peveta", "to": "MustaBG", "game": "Roll Camera!", "kind": "gives"},
+            {"from": "Peveta", "to": "wallaw", "game": "EXIT: Cemetery", "kind": "gives"},
+            {"from": "Peveta", "to": "worol", "game": "Regicide", "kind": "gives"},
+            {"from": "Peveta", "to": "worol", "game": "Fairy Tile", "kind": "gives"},
+            {"from": "Peveta", "to": "Zabawabalaba", "game": "Great Western Trail", "kind": "gives"},
+            {"from": "Chasbrito", "to": "Peveta", "game": "Décorum", "kind": "receives"},
+            {"from": "Viniciusleao", "to": "Peveta", "game": "Diamant", "kind": "receives"},
+            {"from": "roninb1", "to": "Peveta", "game": "Fort", "kind": "receives"},
+            {"from": "EdgarMolas", "to": "Peveta", "game": "Tiny Epic Kingdoms", "kind": "receives"},
+            {"from": "rafaelces", "to": "Peveta", "game": "FateFlip: Washed Ashore", "kind": "receives"},
+            {"from": "wallaw", "to": "Peveta", "game": "Pío", "kind": "receives"},
+            {"from": "wallaw", "to": "Peveta", "game": "Blueprints", "kind": "receives"},
+            {"from": "cesso", "to": "Peveta", "game": "Great Western Trail", "kind": "receives"},
+            {"from": "priscilanma", "to": "Tasdan", "game": "Concept", "kind": "gives"},
+            {"from": "mafele", "to": "priscilanma", "game": "Kingdomino", "kind": "receives"},
+            {"from": "rafaelces", "to": "Chasbrito", "game": "TIME Stories Revolution", "kind": "gives"},
+            {"from": "rafaelces", "to": "chevinha", "game": "Ticket to Ride Legacy", "kind": "gives"},
+            {"from": "rafaelces", "to": "cirocvieira", "game": "Amalfi: Renaissance", "kind": "gives"},
+            {"from": "rafaelces", "to": "Lakous", "game": "Dune: House Secrets", "kind": "gives"},
+            {"from": "rafaelces", "to": "Peveta", "game": "FateFlip: Washed Ashore", "kind": "gives"},
+            {"from": "gm_bermeo", "to": "rafaelces", "game": "Brew Crafters", "kind": "receives"},
+            {"from": "owlmeister", "to": "rafaelces", "game": "1830", "kind": "receives"},
+            {"from": "Tasdan", "to": "rafaelces", "game": "War of the Ring", "kind": "receives"},
+            {"from": "MustaBG", "to": "rafaelces", "game": "Belfort", "kind": "receives"},
+            {"from": "marmar_abc", "to": "rafaelces", "game": "This is Mine!", "kind": "receives"},
+            {"from": "ricardomgp", "to": "MaximusExfortiare", "game": "Study in Emerald", "kind": "gives"},
+            {"from": "MateusBSCampos", "to": "ricardomgp", "game": "Unlock!: Game Adventures", "kind": "receives"},
+            {"from": "RodrigoLopes", "to": "cirocvieira", "game": "Oltréé", "kind": "gives"},
+            {"from": "RodrigoLopes", "to": "leadskull", "game": "For Sale", "kind": "gives"},
+            {"from": "RodrigoLopes", "to": "milamosqueira", "game": "It's a Wonderful World", "kind": "gives"},
+            {"from": "RodrigoLopes", "to": "roninb1", "game": "Cantaloop", "kind": "gives"},
+            {"from": "RodrigoLopes", "to": "yraele", "game": "Richard the Lionheart", "kind": "gives"},
+            {"from": "Guga123", "to": "RodrigoLopes", "game": "Maracaibo", "kind": "receives"},
+            {"from": "FiMaia", "to": "RodrigoLopes", "game": "BANG! Dice Game", "receives": "true"},
+            {"from": "cirocvieira", "to": "RodrigoLopes", "game": "Maracaibo", "kind": "receives"},
+            {"from": "mafele", "to": "RodrigoLopes", "game": "BANG!", "kind": "receives"},
+            {"from": "mafele", "to": "RodrigoLopes", "game": "Codenames: Pictures", "kind": "receives"},
+            {"from": "roninb1", "to": "dudsnb", "game": "Whitehall Mystery", "kind": "gives"},
+            {"from": "roninb1", "to": "Guga123", "game": "Red Rising", "kind": "gives"},
+            {"from": "roninb1", "to": "MandsInnecco", "game": "I Heart Manatees", "kind": "gives"},
+            {"from": "roninb1", "to": "marcosestevo", "game": "Perry Rhodan", "kind": "gives"},
+            {"from": "roninb1", "to": "Peveta", "game": "Fort", "kind": "gives"},
+            {"from": "roninb1", "to": "Sonmurillo", "game": "Seven Bridges", "kind": "gives"},
+            {"from": "worol", "to": "roninb1", "game": "Quack-Quack", "kind": "receives"},
+            {"from": "flegi4s", "to": "roninb1", "game": "FUSE", "kind": "receives"},
+            {"from": "RodrigoLopes", "to": "roninb1", "game": "Cantaloop", "kind": "receives"},
+            {"from": "JefzSuarez", "to": "roninb1", "game": "Android: Infiltration", "kind": "receives"},
+            {"from": "yraele", "to": "roninb1", "game": "Twilight Inscription", "kind": "receives"},
+            {"from": "Chasbrito", "to": "roninb1", "game": "Orlog", "kind": "receives"},
+            {"from": "Rossine", "to": "DiegoCL", "game": "San Juan", "kind": "gives"},
+            {"from": "Rossine", "to": "mafele", "game": "Ex Libris", "kind": "gives"},
+            {"from": "Rossine", "to": "marmar_abc", "game": "Ra", "kind": "gives"},
+            {"from": "Rossine", "to": "Sonmurillo", "game": "Cartographers", "kind": "gives"},
+            {"from": "gabrielfaria", "to": "Rossine", "game": "Cóatl", "kind": "receives"},
+            {"from": "flegi4s", "to": "Rossine", "game": "Telestrations", "kind": "receives"},
+            {"from": "Dancaix", "to": "Rossine", "game": "Cóatl", "kind": "receives"},
+            {"from": "Taz2", "to": "Rossine", "game": "Neuroshima Hex", "kind": "receives"},
+            {"from": "Sonmurillo", "to": "Guga123", "game": "Video Game Champion", "kind": "gives"},
+            {"from": "Sonmurillo", "to": "Logan_df", "game": "The Resistance", "kind": "gives"},
+            {"from": "Sonmurillo", "to": "milamosqueira", "game": "Tutan Tumba", "kind": "gives"},
+            {"from": "Sonmurillo", "to": "MustaBG", "game": "Rallyman: GT", "kind": "gives"},
+            {"from": "Sonmurillo", "to": "Taz2", "game": "Trio", "kind": "gives"},
+            {"from": "Sonmurillo", "to": "worol", "game": "Accuse!", "kind": "gives"},
+            {"from": "mafele", "to": "Sonmurillo", "game": "Potion Explosion", "kind": "receives"},
+            {"from": "Taz2", "to": "Sonmurillo", "game": "Zombie Dice", "kind": "receives"},
+            {"from": "iurie", "to": "Sonmurillo", "game": "Hello Kitty", "kind": "receives"},
+            {"from": "Rossine", "to": "Sonmurillo", "game": "Cartographers", "kind": "receives"},
+            {"from": "roninb1", "to": "Sonmurillo", "game": "Seven Bridges", "kind": "receives"},
+            {"from": "yraele", "to": "Sonmurillo", "game": "7 Wonders Duel", "kind": "receives"},
+            {"from": "Tasdan", "to": "dudsnb", "game": "Isle of Skye", "kind": "gives"},
+            {"from": "Tasdan", "to": "fredgarcez", "game": "SETI", "kind": "gives"},
+            {"from": "Tasdan", "to": "Jetro", "game": "TROYES + Expansão", "kind": "gives"},
+            {"from": "Tasdan", "to": "MattMarques", "game": "Agricola", "kind": "gives"},
+            {"from": "Tasdan", "to": "rafaelces", "game": "War of the Ring", "kind": "gives"},
+            {"from": "Kazefiro", "to": "Tasdan", "game": "Tiny Epic Quest", "kind": "receives"},
+            {"from": "nefelibatabass", "to": "Tasdan", "game": "Mare Nostrum: Empires", "kind": "receives"},
+            {"from": "Airton", "to": "Tasdan", "game": "Memoir '44", "kind": "receives"},
+            {"from": "priscilanma", "to": "Tasdan", "game": "Concept", "kind": "receives"},
+            {"from": "Chasbrito", "to": "Tasdan", "game": "Undaunted: Normandy", "kind": "receives"},
+            {"from": "Taz2", "to": "GiaNZ", "game": "Lords of Waterdeep", "kind": "gives"},
+            {"from": "Taz2", "to": "gorondil", "game": "Mistborn", "kind": "gives"},
+            {"from": "Taz2", "to": "JefzSuarez", "game": "SF Deck-Building Game", "kind": "gives"},
+            {"from": "Taz2", "to": "Rossine", "game": "Neuroshima Hex", "kind": "gives"},
+            {"from": "Taz2", "to": "Sonmurillo", "game": "Zombie Dice", "kind": "gives"},
+            {"from": "Taz2", "to": "yraele", "game": "Veilwraith", "kind": "gives"},
+            {"from": "Denif", "to": "Taz2", "game": "Lords of Waterdeep", "kind": "receives"},
+            {"from": "Morenita08", "to": "Taz2", "game": "Mysterium", "kind": "receives"},
+            {"from": "marmar_abc", "to": "Taz2", "game": "Star Wars: Outer Rim", "kind": "receives"},
+            {"from": "iurie", "to": "Taz2", "game": "Mad King Ludwig", "kind": "receives"},
+            {"from": "Sonmurillo", "to": "Taz2", "game": "Trio", "kind": "receives"},
+            {"from": "Kazefiro", "to": "Taz2", "game": "Roll Player", "kind": "receives"},
+            {"from": "Viniciusleao", "to": "Leao55", "game": "River Dragons", "kind": "gives"},
+            {"from": "Viniciusleao", "to": "Peveta", "game": "Diamant", "kind": "gives"},
+            {"from": "MaximusExfortiare", "to": "Viniciusleao", "game": "Fury of Dracula", "kind": "receives"},
+            {"from": "Adam_Smith", "to": "Viniciusleao", "game": "Outside the Scope of BGG", "kind": "receives"},
+            {"from": "Vitor_Rios", "to": "Asturk", "game": "The Royal Game of Ur", "kind": "gives"},
+            {"from": "Vitor_Rios", "to": "MaximusExfortiare", "game": "Telma", "kind": "gives"},
+            {"from": "dudsnb", "to": "Vitor_Rios", "game": "7 Wonders Duel", "kind": "receives"},
+            {"from": "leadskull", "to": "Vitor_Rios", "game": "7 Wonders Duel", "kind": "receives"},
+            {"from": "Vmsontak", "to": "Kuantou", "game": "Nucleum", "kind": "gives"},
+            {"from": "Vmsontak", "to": "Logan_df", "game": "Founders of Gloomhaven", "kind": "gives"},
+            {"from": "Vmsontak", "to": "Will06", "game": "Hellboy", "kind": "gives"},
+            {"from": "marmar_abc", "to": "Vmsontak", "game": "When I Dream", "kind": "receives"},
+            {"from": "FiMaia", "to": "Vmsontak", "game": "Awkward Guests", "kind": "receives"},
+            {"from": "Guga123", "to": "Vmsontak", "game": "Tiny Epic Dungeons", "kind": "receives"},
+            {"from": "wallaw", "to": "chevinha", "game": "Robinson Crusoe", "kind": "gives"},
+            {"from": "wallaw", "to": "leadskull", "game": "Cosechas", "kind": "gives"},
+            {"from": "wallaw", "to": "nicqueiroz", "game": "Animal Upon Animal", "kind": "gives"},
+            {"from": "wallaw", "to": "Peveta", "game": "Blueprints", "kind": "gives"},
+            {"from": "wallaw", "to": "Peveta", "game": "Pío", "kind": "gives"},
+            {"from": "MattMarques", "to": "wallaw", "game": "Santorini", "kind": "receives"},
+            {"from": "Peveta", "to": "wallaw", "game": "EXIT: Cemetery", "kind": "receives"},
+            {"from": "EdgarMolas", "to": "wallaw", "game": "Tiny Epic Galaxies", "kind": "receives"},
+            {"from": "GiaNZ", "to": "wallaw", "game": "The Crusoe Crew", "kind": "receives"},
+            {"from": "MaximusExfortiare", "to": "wallaw", "game": "Power Grid: Card Game", "kind": "receives"},
+            {"from": "Will06", "to": "cacothiago", "game": "Tiny Epic Pirates", "kind": "gives"},
+            {"from": "Will06", "to": "GiaNZ", "game": "Mysterium", "kind": "gives"},
+            {"from": "Will06", "to": "LordBarcBra", "game": "Marvel Zombies", "kind": "gives"},
+            {"from": "Will06", "to": "mandaco", "game": "Survive The Island", "kind": "gives"},
+            {"from": "Chasbrito", "to": "Will06", "game": "Coffee Rush", "kind": "receives"},
+            {"from": "Vmsontak", "to": "Will06", "game": "Hellboy", "kind": "receives"},
+            {"from": "yraele", "to": "Will06", "game": "Agricola 15", "kind": "receives"},
+            {"from": "DiegoCL", "to": "Will06", "game": "Everdell Duo", "kind": "receives"},
+            {"from": "worol", "to": "Fabiotorres", "game": "Condottiere", "kind": "gives"},
+            {"from": "worol", "to": "gm_bermeo", "game": "Salty", "kind": "gives"},
+            {"from": "worol", "to": "Jetro", "game": "Cat Blues", "kind": "gives"},
+            {"from": "worol", "to": "mandaco", "game": "Stock hold'em", "kind": "gives"},
+            {"from": "worol", "to": "marciusfabiani", "game": "Aurum", "kind": "gives"},
+            {"from": "worol", "to": "marciusfabiani", "game": "Joguinhos de trem", "kind": "gives"},
+            {"from": "worol", "to": "marmar_abc", "game": "Malabares", "kind": "gives"},
+            {"from": "worol", "to": "roninb1", "game": "Quack-Quack", "kind": "gives"},
+            {"from": "mafele", "to": "worol", "game": "Ticket to Ride", "kind": "receives"},
+            {"from": "Sonmurillo", "to": "worol", "game": "Accuse!", "kind": "receives"},
+            {"from": "Airton", "to": "worol", "game": "Iwari", "kind": "receives"},
+            {"from": "Airton", "to": "worol", "game": "Equinox", "kind": "receives"},
+            {"from": "Peveta", "to": "worol", "game": "Fairy Tile", "kind": "receives"},
+            {"from": "mandaco", "to": "worol", "game": "Lazy Bellboys", "kind": "receives"},
+            {"from": "Peveta", "to": "worol", "game": "Regicide", "kind": "receives"},
+            {"from": "mafele", "to": "worol", "game": "Coup: Deluxe Edition", "kind": "receives"},
+            {"from": "yraele", "to": "roninb1", "game": "Twilight Inscription", "kind": "gives"},
+            {"from": "yraele", "to": "Sonmurillo", "game": "7 Wonders Duel", "kind": "gives"},
+            {"from": "yraele", "to": "Will06", "game": "Agricola 15", "kind": "gives"},
+            {"from": "RodrigoLopes", "to": "yraele", "game": "Richard the Lionheart", "kind": "receives"},
+            {"from": "Taz2", "to": "yraele", "game": "Veilwraith", "kind": "receives"},
+            {"from": "nefelibatabass", "to": "yraele", "game": "Calamandara", "kind": "receives"},
+            {"from": "Zabawabalaba", "to": "Lapisud", "game": "CULTivate", "kind": "gives"},
+            {"from": "Peveta", "to": "Zabawabalaba", "game": "Great Western Trail", "kind": "receives"}
+          ]
+        };
+
+        // MAPEAMENTO DE TROCAS POR UTILIZADOR
+        // Vamos pré-processar para construir os tooltips dos nós
+        const userTrades = {};
+        mathTradeData.nodes.forEach(n => {
+            userTrades[n.id] = { gives: [], receives: [] };
+        });
+
+        const processedEdges = [];
+        const seenTrades = new Set();
+        
+        mathTradeData.edges.forEach(edge => {
+            // Normalizar sentido da troca
+            let source = edge.kind === 'gives' ? edge.from : edge.to;
+            let target = edge.kind === 'gives' ? edge.to : edge.from;
+
+            // Guardar para o tooltip do nó
+            if(userTrades[source]) userTrades[source].gives.push({ game: edge.game, user: target });
+            if(userTrades[target]) userTrades[target].receives.push({ game: edge.game, user: source });
+
+            // Deduplicação para o grafo
+            const tradeKey = [source, target, edge.game].join('|');
+            if (!seenTrades.has(tradeKey)) {
+                seenTrades.add(tradeKey);
+                
+                const fromName = source.replace(/_/g, ' ');
+                const toName = target.replace(/_/g, ' ');
+
+                const edgeTooltip = document.createElement('div');
+                edgeTooltip.innerHTML = `
+                    <div class="tooltip-title">${edge.game}</div>
+                    <div class="flex gap-2"><span class="edge-label">De:</span> <span class="edge-value">${fromName}</span></div>
+                    <div class="flex gap-2"><span class="edge-label">Para:</span> <span class="edge-value">${toName}</span></div>
+                `;
+
+                processedEdges.push({
+                    from: source,
+                    to: target,
+                    title: edgeTooltip,
+                    arrows: 'to',
+                    color: { color: '#818cf8', hover: '#4338ca', highlight: '#4338ca' },
+                    width: 2,
+                    hoverWidth: 4
+                });
+            }
+        });
+
+        // FUNÇÃO PARA CRIAR TOOLTIP DO NÓ (PARTICIPANTE)
+        function createNodeTooltip(userId) {
+            const cleanName = userId.replace(/_/g, ' ');
+            const trades = userTrades[userId];
+            
+            const container = document.createElement('div');
+            
+            let html = `<div class="tooltip-title">${cleanName}</div>`;
+            
+            // Secção Cedidos
+            html += `<div class="section-header">Jogos Cedidos</div>`;
+            if (trades.gives.length > 0) {
+                trades.gives.forEach(t => {
+                    html += `
+                        <div class="trade-item">
+                            <span class="game-name">${t.game}</span>
+                            <span class="user-rel">➔ ${t.user.replace(/_/g, ' ')}</span>
+                        </div>`;
+                });
+            } else {
+                html += `<div class="no-data">Nenhum jogo cedido</div>`;
+            }
+            
+            // Secção Recebidos
+            html += `<div class="section-header">Jogos Recebidos</div>`;
+            if (trades.receives.length > 0) {
+                trades.receives.forEach(t => {
+                    html += `
+                        <div class="trade-item">
+                            <span class="game-name">${t.game}</span>
+                            <span class="user-rel">⇠ ${t.user.replace(/_/g, ' ')}</span>
+                        </div>`;
+                });
+            } else {
+                html += `<div class="no-data">Nenhum jogo recebido</div>`;
+            }
+            
+            container.innerHTML = html;
+            return container;
+        }
+
+        // CONFIGURAÇÃO DOS NÓS
+        const nodesData = mathTradeData.nodes.map(node => ({
+            id: node.id,
+            label: node.id.replace(/_/g, ' '),
+            title: createNodeTooltip(node.id), // Agora usa o novo tooltip rico
+            shape: 'dot',
+            size: 20,
+            color: {
+                background: '#e0e7ff',
+                border: '#818cf8',
+                highlight: { background: '#818cf8', border: '#4338ca' },
+                hover: { background: '#c7d2fe', border: '#6366f1' }
+            },
+            font: { face: 'Inter, sans-serif', size: 13, color: '#374151', strokeWidth: 2, strokeColor: '#ffffff' }
+        }));
+
+        // INICIALIZAR VIS.JS
+        const container = document.getElementById('network-container');
+        const data = {
+            nodes: new vis.DataSet(nodesData),
+            edges: new vis.DataSet(processedEdges)
+        };
+
+        const options = {
+            nodes: { borderWidth: 2, shadow: { enabled: true, color: 'rgba(0,0,0,0.1)' } },
+            edges: {
+                selectionWidth: 1,
+                smooth: { type: 'curvedCW', roundness: 0.2 }
+            },
+            physics: {
+                forceAtlas2Based: {
+                    gravitationalConstant: -75,
+                    centralGravity: 0.005,
+                    springLength: 150,
+                    springConstant: 0.08
+                },
+                solver: 'forceAtlas2Based',
+                stabilization: { iterations: 300 }
+            },
+            interaction: {
+                hover: true,
+                tooltipDelay: 150,
+                navigationButtons: true
+            }
+        };
+
+        const network = new vis.Network(container, data, options);
+
+        // HELPERS DA INTERFACE
+        document.getElementById('stat-nodes').innerHTML = `<b>Participantes:</b> ${mathTradeData.nodes.length}`;
+        document.getElementById('stat-edges').innerHTML = `<b>Total de Trocas:</b> ${processedEdges.length}`;
+        
+        const activityMap = {};
+        processedEdges.forEach(e => {
+            activityMap[e.from] = (activityMap[e.from] || 0) + 1;
+            activityMap[e.to] = (activityMap[e.to] || 0) + 1;
+        });
+        const mostActive = Object.keys(activityMap).reduce((a, b) => activityMap[a] > activityMap[b] ? a : b, "");
+        if (mostActive) {
+            document.getElementById('stat-active').innerHTML = `<b>Mais Ativo:</b> ${mostActive.replace(/_/g, ' ')} (${activityMap[mostActive]} movimentos)`;
+        }
+
+        document.getElementById('node-search').addEventListener('input', (e) => {
+            const term = e.target.value.toLowerCase();
+            if (term.length < 2) return;
+            const foundNode = nodesData.find(n => n.label.toLowerCase().includes(term));
+            if (foundNode) {
+                network.focus(foundNode.id, { scale: 1.2, animation: true });
+                network.selectNodes([foundNode.id]);
+            }
+        });
+
+        document.getElementById('reset-view').addEventListener('click', () => {
+            network.fit({ animation: true });
+            document.getElementById('node-search').value = '';
+        });
+
+    </script>
+</body>
+</html>
